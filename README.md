@@ -23,7 +23,7 @@
 
 ### 💬 智能消息处理
 - 实时消息监控与自动回复
-- 集成AI (Coze API) 生成智能回复内容
+- 集成本地 Ollama 模型生成智能回复内容
 - 支持自定义回复模板和关键词识别
 
 <div align="center">
@@ -99,9 +99,9 @@ python app.py
    - 配置需要人工转接的关键词
    - 设置自动回复的话术模板
 
-3. **配置Coze API**
-   - 在设置界面配置Coze API
-   - 设置Coze API
+3. **配置 Ollama 服务**
+   - 在设置界面填写 Ollama 服务地址和模型名称
+   - 可选配置系统提示词、历史轮数及请求超时时间
 
 4. **启动系统**
    - 在账号管理界面启动系统
@@ -115,7 +115,7 @@ python app.py
 
 - **前端界面**: qfluentwidgets
 - **后端逻辑**: Python
-- **AI集成**: Coze API
+- **AI集成**: Ollama 本地模型
 - **数据存储**: SQLite + JSON
 - **浏览器自动化**: Playwright
 
@@ -126,10 +126,8 @@ Customer-Agent/
 ├── Agent/              # AI智能代理模块
 │   ├── bot_factory.py      # 机器人工厂
 │   ├── bot.py             # 机器人基类
-│   └── CozeAgent/         # Coze AI代理
-│       ├── bot.py
-│       ├── conversation_manager.py
-│       └── user_session.py
+│   └── OllamaAgent/      # Ollama 本地AI代理
+│       └── bot.py
 ├── Channel/            # 渠道接口模块
 │   ├── channel.py         # 渠道基类
 │   └── pinduoduo/        # 拼多多渠道

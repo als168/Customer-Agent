@@ -12,14 +12,14 @@ from Channel.pinduoduo.utils.API.send_message import SendMessage
 
 
 class AIAutoReplyHandler(MessageHandler):
-    """AI自动回复处理器 - 集成CozeBot智能回复"""
+    """AI自动回复处理器 - 集成本地 Ollama 智能回复"""
     
     def __init__(self, bot=None, auto_reply_types: Set[ContextType] = None, enable_fallback: bool = True):
         """
         初始化AI自动回复处理器
         
         Args:
-            bot: AI Bot实例 (如CozeBot)
+            bot: AI Bot实例 (如OllamaBot)
             auto_reply_types: 支持自动回复的消息类型
             enable_fallback: 是否启用规则回复作为后备
         """
@@ -36,7 +36,7 @@ class AIAutoReplyHandler(MessageHandler):
         self.enable_fallback = enable_fallback
         self.logger = get_logger()
         
-        # 如果没有提供bot实例，尝试创建默认的CozeBot
+        # 如果没有提供bot实例，尝试创建默认的本地 AI Bot
         if not self.bot:
             try:
                 from Agent.bot_factory import create_bot
@@ -60,58 +60,51 @@ class AIAutoReplyHandler(MessageHandler):
             context: 消息上下文
             
         Returns:
-            处理后的消息内容（JSON字符串格式）
+            处理后的消息内容（纯文本格式）
         """
-        import json
-        
         try:
             # 处理商品咨询类型
-            if context.type == ContextType.GOODS_INQUIRY or context.type == ContextType.GOODS_SPEC:
-                try:
-                    goods_info = context.content
-                    message = f'商品：{goods_info.get("goods_name")},商品价格：{goods_info.get("goods_price")},商品规格：{goods_info.get("goods_spec")}'
-                    return json.dumps([{"type": "text", "text": message}], ensure_ascii=False)
-                except Exception as e:
-                    self.logger.error(f"处理商品咨询消息失败: {str(e)}")
-                    return json.dumps([{"type": "text", "text": "收到商品咨询"}], ensure_ascii=False)
+            if context.type in {ContextType.GOODS_INQUIRY, ContextType.GOODS_SPEC}:
+                goods_info = context.content or {}
+                if isinstance(goods_info, dict):
+                    goods_name = goods_info.get("goods_name", "未知商品")
+                    goods_price = goods_info.get("goods_price", "未知价格")
+                    goods_spec = goods_info.get("goods_spec", "未提供规格")
+                    return f"客户咨询商品信息：名称【{goods_name}】，价格【{goods_price}】，规格【{goods_spec}】。"
+                return "客户咨询了商品信息。"
            
             # 处理订单信息类型
-            elif context.type == ContextType.ORDER_INFO:
-                try:
-                    order_info = context.content
-                    order_id = order_info.get("order_id")
-                    goods_name = order_info.get("goods_name")
-                    message = f"订单：{order_id}，商品：{goods_name}"
-                    return json.dumps([{"type": "text", "text": message}], ensure_ascii=False)
-                except Exception as e:
-                    self.logger.error(f"处理订单信息消息失败: {str(e)}")
-                    return json.dumps([{"type": "text", "text": "收到订单查询"}], ensure_ascii=False)
+            if context.type == ContextType.ORDER_INFO:
+                order_info = context.content or {}
+                if isinstance(order_info, dict):
+                    order_id = order_info.get("order_id", "未知订单")
+                    goods_name = order_info.get("goods_name", "未知商品")
+                    return f"客户咨询订单信息：订单号【{order_id}】，商品【{goods_name}】。"
+                return "客户咨询了订单信息。"
 
             # 文本消息处理
-            elif context.type == ContextType.TEXT:
-                # 基础文本处理
-                return json.dumps([{"type": "text", "text": context.content}], ensure_ascii=False)
+            if context.type == ContextType.TEXT:
+                return str(context.content)
                 
             # 表情消息处理
-            elif context.type == ContextType.EMOTION:
-                return json.dumps([{"type": "text", "text": f"表情: {context.content}"}], ensure_ascii=False)
+            if context.type == ContextType.EMOTION:
+                return f"客户发送了表情：{context.content}"
             
             # 图片消息处理
-            elif context.type == ContextType.IMAGE:
-                return json.dumps([{"type": "text", "text": f"图片: {context.content}"}], ensure_ascii=False)
+            if context.type == ContextType.IMAGE:
+                return f"客户发送了图片：{context.content}"
                 
             # 视频消息处理
-            elif context.type == ContextType.VIDEO:
-                return json.dumps([{"type": "text", "text": f"视频: {context.content}"}], ensure_ascii=False)
+            if context.type == ContextType.VIDEO:
+                return f"客户发送了视频：{context.content}"
                 
             # 默认处理
-            else:
-                self.logger.warning(f"未知消息类型: {context.type}")
-                return json.dumps([{"type": "text", "text": str(context.content)}], ensure_ascii=False)
+            self.logger.warning(f"未知消息类型: {context.type}")
+            return str(context.content)
                 
         except Exception as e:
             self.logger.error(f"消息预处理失败: {e}")
-            return json.dumps([{"type": "text", "text": "消息处理失败"}], ensure_ascii=False)
+            return "消息处理失败"
 
     async def handle(self, context: Context, metadata: Dict[str, Any]) -> bool:
         """处理消息并发送AI回复"""
@@ -151,7 +144,7 @@ class AIAutoReplyHandler(MessageHandler):
             kwargs=context.kwargs
         )
         
-        # 由于CozeBot的reply方法是同步的，这里直接调用
+        # 由于默认的本地 AI 机器人是同步实现，这里直接调用
         # 如果需要异步处理，可以使用asyncio.get_event_loop().run_in_executor
         import asyncio
         loop = asyncio.get_event_loop()
@@ -391,23 +384,20 @@ def create_ai_handler(bot=None, enable_fallback: bool = True) -> AIAutoReplyHand
     创建AI自动回复处理器
     
     Args:
-        bot: AI Bot实例，如果为None会自动创建CozeBot
+        bot: AI Bot实例，如果为None会自动创建默认的本地AI机器人
         enable_fallback: 是否启用规则回复作为后备
     """
     return AIAutoReplyHandler(bot=bot, enable_fallback=enable_fallback)
 
 
-def create_coze_ai_handler() -> AIAutoReplyHandler:
-    """创建基于CozeBot的AI回复处理器"""
+def create_ollama_ai_handler() -> AIAutoReplyHandler:
+    """创建基于 OllamaBot 的AI回复处理器"""
     try:
         from Agent.bot_factory import create_bot
         bot = create_bot()
         return AIAutoReplyHandler(bot=bot, enable_fallback=True)
-    except Exception as e:
+    except Exception:
         return AIAutoReplyHandler(bot=None, enable_fallback=True)
-
-
-
 
 
 def handler_chain(use_ai: bool = True, businessHours: Dict[str, str] = None) -> List[MessageHandler]:

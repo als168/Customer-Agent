@@ -1,23 +1,20 @@
 # 设置界面
 
-import json
-import os
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QVBoxLayout, QWidget, QLabel, 
-                            QFormLayout, QGroupBox, QMessageBox)
-from PyQt6.QtGui import QFont
-from qfluentwidgets import (CardWidget, SubtitleLabel, CaptionLabel, BodyLabel, 
-                           PrimaryPushButton, PushButton, StrongBodyLabel, 
-                           LineEdit, ComboBox, ScrollArea, FluentIcon as FIF,
-                           InfoBar, InfoBarPosition, TextEdit, PasswordLineEdit,
-                           TimePicker)
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QVBoxLayout, QWidget,
+                            QFormLayout, QMessageBox)
+from PyQt6.QtGui import QFont, QIntValidator
+from qfluentwidgets import (CardWidget, SubtitleLabel, CaptionLabel,
+                           PrimaryPushButton, PushButton, StrongBodyLabel,
+                           LineEdit, ScrollArea, FluentIcon as FIF,
+                           InfoBar, InfoBarPosition, TextEdit, TimePicker)
 from PyQt6.QtCore import QTime
 from utils.logger import get_logger
 from config import config
 
 
-class CozeConfigCard(CardWidget):
-    """Coze配置卡片"""
+class OllamaConfigCard(CardWidget):
+    """Ollama 配置卡片"""
     
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -30,7 +27,7 @@ class CozeConfigCard(CardWidget):
         layout.setSpacing(16)
         
         # 卡片标题
-        title_label = StrongBodyLabel("Coze AI 配置")
+        title_label = StrongBodyLabel("Ollama 本地模型配置")
         title_label.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Bold))
         layout.addWidget(title_label)
         
@@ -41,45 +38,76 @@ class CozeConfigCard(CardWidget):
         form_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         form_layout.setFormAlignment(Qt.AlignmentFlag.AlignLeft)
         
-        # API Base URL
-        self.api_base_edit = LineEdit()
-        self.api_base_edit.setPlaceholderText("https://api.coze.cn")
-        self.api_base_edit.setText("https://api.coze.cn")
-        form_layout.addRow("API Base URL:", self.api_base_edit)
+        # 服务地址
+        self.base_url_edit = LineEdit()
+        self.base_url_edit.setPlaceholderText("http://127.0.0.1:11434")
+        form_layout.addRow("服务地址:", self.base_url_edit)
         
-        # API Token
-        self.api_token_edit = PasswordLineEdit()
-        self.api_token_edit.setPlaceholderText("输入您的 Coze API Token")
-        form_layout.addRow("API Token:", self.api_token_edit)
+        # 模型名称
+        self.model_edit = LineEdit()
+        self.model_edit.setPlaceholderText("输入模型名称，例如 llama3.1")
+        form_layout.addRow("模型名称:", self.model_edit)
+
+        # 历史轮数
+        self.max_history_edit = LineEdit()
+        self.max_history_edit.setPlaceholderText("保留的历史轮数，例如 6")
+        self.max_history_edit.setValidator(QIntValidator(1, 50, self))
+        form_layout.addRow("历史轮数:", self.max_history_edit)
+
+        # 请求超时
+        self.timeout_edit = LineEdit()
+        self.timeout_edit.setPlaceholderText("请求超时时间（秒），例如 60")
+        self.timeout_edit.setValidator(QIntValidator(5, 600, self))
+        form_layout.addRow("请求超时:", self.timeout_edit)
         
-        # Bot ID
-        self.bot_id_edit = LineEdit()
-        self.bot_id_edit.setPlaceholderText("输入您的 Bot ID")
-        form_layout.addRow("Bot ID:", self.bot_id_edit)
+        # 系统提示词
+        self.system_prompt_edit = TextEdit()
+        self.system_prompt_edit.setPlaceholderText("可选：为AI客服设置系统提示词，指导回复语气和风格")
+        self.system_prompt_edit.setFixedHeight(100)
+        form_layout.addRow("系统提示词:", self.system_prompt_edit)
                 
         layout.addLayout(form_layout)
         
         # 说明文本
         description_label = CaptionLabel(
-            "请在 Coze 平台获取您的 API Token 和 Bot ID。\n"
-            "API Token 用于身份验证，Bot ID 用于指定使用的特定机器人。"
+            "请确保本地 Ollama 服务已启动并可通过上述地址访问。\n"
+            "建议选择适合客服场景的中文模型，并根据需要调整提示词与历史轮数。"
         )
         description_label.setStyleSheet("color: #666; padding: 8px 0;")
         layout.addWidget(description_label)
     
     def getConfig(self) -> dict:
         """获取配置"""
+        base_url = self.base_url_edit.text().strip() or "http://127.0.0.1:11434"
+        model_name = self.model_edit.text().strip()
+        system_prompt = self.system_prompt_edit.toPlainText().strip()
+
+        def _parse_int(line_edit: LineEdit, default: int) -> int:
+            text = line_edit.text().strip()
+            try:
+                value = int(text)
+                return value if value > 0 else default
+            except (TypeError, ValueError):
+                return default
+
+        history = _parse_int(self.max_history_edit, 6)
+        timeout = _parse_int(self.timeout_edit, 60)
+
         return {
-            "coze_api_base": self.api_base_edit.text().strip() or "https://api.coze.cn",
-            "coze_token": self.api_token_edit.text().strip(),
-            "coze_bot_id": self.bot_id_edit.text().strip()
+            "ollama_base_url": base_url,
+            "ollama_model": model_name,
+            "ollama_system_prompt": system_prompt,
+            "ollama_max_history": history,
+            "ollama_timeout": timeout
         }
     
     def setConfig(self, config: dict):
         """设置配置"""
-        self.api_base_edit.setText(config.get("coze_api_base", "https://api.coze.cn"))
-        self.api_token_edit.setText(config.get("coze_token", ""))
-        self.bot_id_edit.setText(config.get("coze_bot_id", ""))
+        self.base_url_edit.setText(config.get("ollama_base_url", "http://127.0.0.1:11434"))
+        self.model_edit.setText(config.get("ollama_model", ""))
+        self.system_prompt_edit.setText(config.get("ollama_system_prompt", ""))
+        self.max_history_edit.setText(str(config.get("ollama_max_history", 6)))
+        self.timeout_edit.setText(str(config.get("ollama_timeout", 60)))
 
 
 class BusinessHoursCard(CardWidget):
@@ -259,11 +287,11 @@ class SettingUI(QFrame):
         content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         
         # 创建配置卡片
-        self.coze_config_card = CozeConfigCard()
+        self.ollama_config_card = OllamaConfigCard()
         self.business_hours_card = BusinessHoursCard()
         
         # 添加到布局
-        content_layout.addWidget(self.coze_config_card)
+        content_layout.addWidget(self.ollama_config_card)
         content_layout.addWidget(self.business_hours_card)
         content_layout.addStretch()
         
@@ -283,9 +311,11 @@ class SettingUI(QFrame):
         """从config模块加载配置"""
         try:            
             loaded_config = {
-                "coze_api_base": config.get("coze_api_base", "https://api.coze.cn"),
-                "coze_token": config.get("coze_token", ""),
-                "coze_bot_id": config.get("coze_bot_id", ""),
+                "ollama_base_url": config.get("ollama_base_url", "http://127.0.0.1:11434"),
+                "ollama_model": config.get("ollama_model", ""),
+                "ollama_system_prompt": config.get("ollama_system_prompt", ""),
+                "ollama_max_history": config.get("ollama_max_history", 6),
+                "ollama_timeout": config.get("ollama_timeout", 60),
                 "businessHours": config.get("businessHours", {"start": "08:00", "end": "23:00"})
             }
             
@@ -301,28 +331,41 @@ class SettingUI(QFrame):
     def _loadDefaultConfig(self):
         """加载默认配置"""
         default_config = {
-            "coze_api_base": "https://api.coze.cn",
-            "coze_token": "",
-            "coze_bot_id": "",
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "ollama_model": "llama3.1",
+            "ollama_system_prompt": "",
+            "ollama_max_history": 6,
+            "ollama_timeout": 60,
             "businessHours": {
                 "start": "08:00",
                 "end": "23:00"
             }
         }
         
-        self.coze_config_card.setConfig(default_config)
+        self.ollama_config_card.setConfig(default_config)
         self.business_hours_card.setConfig(default_config)
         self.logger.info("已加载默认配置")
     
     def _validateAndSetConfig(self, config_data):
         """验证并设置配置"""
-        # 确保必要的字段存在
         validated_config = {
-            "coze_api_base": config_data.get("coze_api_base", "https://api.coze.cn"),
-            "coze_token": config_data.get("coze_token", ""),
-            "coze_bot_id": config_data.get("coze_bot_id", ""),
+            "ollama_base_url": config_data.get("ollama_base_url", "http://127.0.0.1:11434"),
+            "ollama_model": config_data.get("ollama_model", "llama3.1"),
+            "ollama_system_prompt": config_data.get("ollama_system_prompt", ""),
+            "ollama_max_history": config_data.get("ollama_max_history", 6),
+            "ollama_timeout": config_data.get("ollama_timeout", 60),
             "businessHours": config_data.get("businessHours", {"start": "08:00", "end": "23:00"})
         }
+        
+        # 转换数值类型
+        try:
+            validated_config["ollama_max_history"] = max(1, int(validated_config["ollama_max_history"]))
+        except (TypeError, ValueError):
+            validated_config["ollama_max_history"] = 6
+        try:
+            validated_config["ollama_timeout"] = max(5, int(validated_config["ollama_timeout"]))
+        except (TypeError, ValueError):
+            validated_config["ollama_timeout"] = 60
         
         # 验证businessHours格式
         business_hours = validated_config["businessHours"]
@@ -336,26 +379,37 @@ class SettingUI(QFrame):
             business_hours["end"] = "23:00"
         
         # 设置到界面
-        self.coze_config_card.setConfig(validated_config)
+        self.ollama_config_card.setConfig(validated_config)
         self.business_hours_card.setConfig(validated_config)
     
     def onSaveConfig(self):
         """保存配置到config模块"""
         try:
             # 获取配置
-            coze_config = self.coze_config_card.getConfig()
+            ollama_config = self.ollama_config_card.getConfig()
             business_config = self.business_hours_card.getConfig()
             
             # 合并配置
-            new_config = {**coze_config, **business_config}
+            new_config = {**ollama_config, **business_config}
             
             # 验证必填项
-            if not new_config.get("coze_token"):
-                QMessageBox.warning(self, "配置错误", "请输入 Coze API Token！")
+            if not ollama_config.get("ollama_model"):
+                QMessageBox.warning(self, "配置错误", "请输入模型名称！")
                 return
             
-            if not new_config.get("coze_bot_id"):
-                QMessageBox.warning(self, "配置错误", "请输入 Bot ID！")
+            base_url = ollama_config.get("ollama_base_url")
+            if not base_url:
+                QMessageBox.warning(self, "配置错误", "请输入 Ollama 服务地址！")
+                return
+            
+            max_history = ollama_config.get("ollama_max_history", 6)
+            if not isinstance(max_history, int) or max_history <= 0:
+                QMessageBox.warning(self, "配置错误", "历史轮数必须为正整数！")
+                return
+            
+            timeout = ollama_config.get("ollama_timeout", 60)
+            if not isinstance(timeout, int) or timeout <= 0:
+                QMessageBox.warning(self, "配置错误", "请求超时必须为正整数！")
                 return
             
             # 验证时间设置

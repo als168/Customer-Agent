@@ -8,10 +8,12 @@ import os
 
 
 config_base={
-    "coze_api_base": "https://api.coze.cn",
-    "coze_token": "",
-    "coze_bot_id": "",
-    "bot_type": "coze",
+    "ollama_base_url": "http://127.0.0.1:11434",
+    "ollama_model": "llama3.1",
+    "ollama_system_prompt": "",
+    "ollama_max_history": 6,
+    "ollama_timeout": 60,
+    "bot_type": "ollama",
     "businessHours": {
         "start": "08:00",
         "end": "23:00"
